@@ -608,6 +608,90 @@ install_ai_tools() {
         fi
     fi
 
+    # 5. Configuração global do ~/.ai-jail (compatível com agy + codex via jail-mem)
+    # - Mapeia binários e diretórios de estado/credenciais do agy e codex
+    # - Desativa a status bar e habilita terminal_passthrough para não quebrar TUIs
+    # - Força armazenamento de token do agy em arquivo (sem depender do GNOME Keyring no sandbox)
+    python3 - "$HOME/.ai-jail" <<'PYEOF'
+import sys
+from pathlib import Path
+
+cfg_path = Path(sys.argv[1])
+required_rw = ["~/.codex", "~/.gemini", "~/.config/antigravity"]
+required_ro = ["~/.local/bin/codex", "~/.local/bin/agy"]
+required_env = ["AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"]
+
+def format_value(val):
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, str):
+        escaped = val.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    if isinstance(val, list):
+        if not val:
+            return "[]"
+        if len(val) == 1:
+            return f"[{format_value(val[0])}]"
+        items = "\n".join(f"    {format_value(item)}," for item in val)
+        return f"[\n{items}\n]"
+    return repr(val)
+
+data = {}
+if cfg_path.exists():
+    raw_text = cfg_path.read_text(encoding="utf-8")
+    try:
+        import tomllib
+        data = tomllib.loads(raw_text)
+    except ImportError:
+        import ast
+        buf = ""
+        for raw_line in raw_text.splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            buf = f"{buf} {line}".strip() if buf else line
+            if "=" not in buf:
+                buf = ""
+                continue
+            k, v = [part.strip() for part in buf.split("=", 1)]
+            if v.startswith("[") and not v.endswith("]"):
+                continue
+            if v == "true":
+                data[k] = True
+            elif v == "false":
+                data[k] = False
+            else:
+                try:
+                    data[k] = ast.literal_eval(v)
+                except Exception:
+                    pass
+            buf = ""
+
+def merge_list(key, additions):
+    current = list(data.get(key, []))
+    for item in additions:
+        if item not in current:
+            current.append(item)
+    data[key] = current
+
+merge_list("rw_maps", required_rw)
+merge_list("ro_maps", required_ro)
+data["no_status_bar"] = True
+data["terminal_passthrough"] = True
+merge_list("env_pass", required_env)
+
+lines = [
+    "# ai-jail sandbox configuration",
+    "# https://github.com/akitaonrails/ai-jail",
+    "# Edit freely. Regenerate with: ai-jail --clean --init",
+    "",
+]
+for k, v in data.items():
+    lines.append(f"{k} = {format_value(v)}")
+
+cfg_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PYEOF
+
     ok "Ferramentas de IA instaladas em ~/.local/bin."
 }
 
@@ -818,8 +902,8 @@ ok "=== Pós-instalação concluída! ==="
 cat <<'EOM'
 Próximos passos manuais recomendados:
   1. Faça logout/login para aplicar o shell Zsh, o grupo 'docker' e o serviço do Ulauncher.
-  2. Autentique o Antigravity CLI rodando:
-       agy
+  2. Autentique o Antigravity CLI (salvando o token em arquivo para uso no jail-mem) rodando:
+       AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy
   3. Configure o ai-memory rodando:
        ai-memory setup
   4. Para o Flameshot no GNOME (Wayland), configure um atalho personalizado em:
