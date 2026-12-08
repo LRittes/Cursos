@@ -1,0 +1,28 @@
+front,back
+Linux: Comando para mostrar o diretório atual no terminal,pwd
+Linux: Comando para navegar até o diretório absoluto /opt/coletor,cd /opt/coletor
+Linux: Comando para listar todos os arquivos (inclusive ocultos) com dono grupo e permissões em /etc/coletor,ls -la /etc/coletor
+Linux: Comando para ver dono grupo e permissões da própria pasta /var/log/coletor sem listar seu conteúdo,ls -ld /var/log/coletor
+Linux: Comando para saber qual usuário está ativo na sessão atual do terminal,whoami
+Linux: Comando para ver o UID e todos os grupos do usuário coletor,id coletor
+Linux: Comando para testar a execução de /opt/coletor/coleta.sh usando o usuário coletor (mesmo com shell nologin),su -s /bin/bash coletor -c '/opt/coletor/coleta.sh'
+Linux: Comando para executar /opt/coletor/coleta.sh como o usuário coletor via sudo,sudo -u coletor /opt/coletor/coleta.sh
+Linux: Comando para criar um usuário de sistema (-r) sem login interativo chamado coletor,useradd -r -s /usr/sbin/nologin coletor
+Linux: Comando para criar a pasta /opt/coletor criando diretórios pai se necessário,mkdir -p /opt/coletor
+Linux: Comando para criar um arquivo vazio chamado app.log em /var/log/coletor,touch /var/log/coletor/app.log
+Linux: Comando para exibir o conteúdo do arquivo /var/log/coletor/app.log no terminal,cat /var/log/coletor/app.log
+Linux: Comando para mudar o dono para root e o grupo para coletor em /etc/coletor/config.yml,chown root:coletor /etc/coletor/config.yml
+Linux: Comando para mudar dono e grupo para coletor de forma recursiva em /var/log/coletor,chown -R coletor:coletor /var/log/coletor
+Linux: Comando para mudar apenas o grupo de /etc/coletor/config.yml para coletor mantendo o dono,chown :coletor /etc/coletor/config.yml
+Linux: Comando para mudar a permissão do arquivo arq1.sh para execução,chmod +x arq1.sh
+Linux: Comando para adicionar permissão de execução (x) apenas para o grupo em /opt/coletor/coleta.sh,chmod g+x /opt/coletor/coleta.sh
+Linux: Comando para adicionar permissão de escrita (w) para o grupo na pasta /var/log/app,chmod g+w /var/log/app
+Linux: Comando para dar rwx ao dono r-x ao grupo e --- a outros (750) em /opt/coletor/coleta.sh,chmod 750 /opt/coletor/coleta.sh
+Linux: Comando para dar rw- ao dono r-- ao grupo e --- a outros (640) em /etc/coletor/config.yml,chmod 640 /etc/coletor/config.yml
+Linux: Comando para dar rw- ao dono rw- ao grupo e --- a outros (660) em /var/log/coletor/app.log,chmod 660 /var/log/coletor/app.log
+Linux: Comando para dar rwx ao dono e ao grupo e --- a outros (770) na pasta /var/log/app,chmod 770 /var/log/app
+Linux: Comando Docker para subir um contêiner Ubuntu 24.04 interativo e descartável (removido ao sair),docker run --rm -it ubuntu:24.04 bash
+Linux: Permissão mínima em um diretório para conseguir entrar/atravessar até um arquivo interno,x (execução)
+Linux: Permissão mínima em um diretório para conseguir criar ou apagar arquivos dentro dele,w (escrita) e x (execução)
+Linux: Ordem de avaliação de permissões no Linux quando um acesso é verificado,Dono -> Grupo -> Outros (para na primeira correspondência)
+Linux: Efeito real de executar chown 774 arquivo por engano,Muda o dono do arquivo para o UID numérico 774 sem alterar permissões rwx

@@ -8,18 +8,18 @@
 #                            ulauncher, wmctrl, dbus-tools).
 #   2. Distrobox (Fedora) : Tudo que é possível via container + distrobox-export
 #                           (texstudio + TeX Live/biber/latexmk, brave-browser,
-#                            flameshot, vlc, onlyoffice-desktopeditors, tmux,
-#                            vim, zsh, bubblewrap, wl-clipboard, xclip).
+#                            flameshot, vlc, onlyoffice-desktopeditors, vim,
+#                            zsh, bubblewrap, wl-clipboard, xclip).
 #   3. Flatpak (Flathub)  : Apps proprietários/sem RPM oficial estável no Fedora
 #                           (anki, obsidian, spotify, zen-browser).
 #   4. Binários do usuário (~/.local/bin, compartilhado entre host e Distrobox):
-#                           antigravity CLI (agy), ai-memory, ai-jail, shim pbcopy.
+#                           herdr, antigravity CLI (agy), ai-memory, ai-jail.
 #
 # Execução em 2 fases (idempotente):
 #   - Na 1ª execução: configura Flathub, repo do Docker e instala pacotes no
 #     host via rpm-ostree, solicitando reboot ao final se houver deployment novo.
 #   - Na 2ª execução (após reboot): ativa o Docker, cria/configura o Distrobox,
-#     instala Flatpaks, Zsh/Oh My Zsh/P10k, Tmux/TPM, agy, ai-memory e ai-jail.
+#     instala Flatpaks, Zsh/Oh My Zsh/P10k, agy, ai-memory, ai-jail e Herdr.
 # ==============================================================================
 
 set -euo pipefail
@@ -62,7 +62,7 @@ REMOVE_FLATPAKS=(
     org.gnome.Evince
 )
 
-TMUX_CONF_URL="https://raw.githubusercontent.com/LRittes/Cursos/main/Tmux/.tmux.conf"
+HERDR_INSTALL_URL="https://herdr.dev/install.sh"
 ZSH_GUIDE_URL="https://raw.githubusercontent.com/LRittes/Cursos/main/zsh-instalacao-e-configuracao.md"
 BRAVE_REPO_URL="https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo"
 DOCKER_REPO_URL="https://download.docker.com/linux/fedora/docker-ce.repo"
@@ -197,7 +197,7 @@ phase1_host() {
 }
 
 # ==============================================================================
-# FASE 2: Docker, Distrobox, Flatpaks, Zsh, Tmux, Antigravity, ai-memory, ai-jail
+# FASE 2: Docker, Distrobox, Flatpaks, Zsh, Antigravity, ai-memory, ai-jail, Herdr
 # ==============================================================================
 configure_docker() {
     info "Configurando serviço Docker e grupo do usuário..."
@@ -256,7 +256,6 @@ setup_distrobox() {
             brave-browser \
             flameshot \
             vlc \
-            tmux \
             vim \
             zsh \
             git \
@@ -305,8 +304,10 @@ setup_distrobox() {
         distrobox-export --app onlyoffice-desktopeditors
         for bin_path in \
             /usr/bin/flameshot \
-            /usr/bin/tmux \
             /usr/bin/vim \
+            /usr/bin/xclip \
+            /usr/bin/wl-copy \
+            /usr/bin/wl-paste \
             /usr/bin/brave-browser \
             /usr/bin/vlc \
             /usr/bin/texstudio \
@@ -333,7 +334,7 @@ install_flatpaks() {
 }
 
 install_nerd_fonts() {
-    info "Instalando fonte MesloLGS NF (recomendada para Powerlevel10k e Tmux)..."
+    info "Instalando fonte MesloLGS NF (recomendada para Powerlevel10k e Herdr)..."
     local font_dir="$HOME/.local/share/fonts/MesloLGS"
     mkdir -p "$font_dir"
     local base_url="https://github.com/romkatv/powerlevel10k-media/raw/master"
@@ -411,22 +412,80 @@ zshrc_content = zshrc_content.replace(
     '[[ -f "$HOME/.asdf/asdf.sh" ]] && . "$HOME/.asdf/asdf.sh"',
 )
 
-# Garante ~/.local/bin no PATH do Zsh (para agy, ai-memory, ai-jail, tmux/flameshot exportados)
+# Garante ~/.local/bin no PATH do Zsh (para agy, ai-memory, ai-jail, herdr, flameshot exportados)
 if '.local/bin' not in zshrc_content:
     zshrc_content += '\nexport PATH="$HOME/.local/bin:$PATH"\n'
 
 # Função genérica jail-mem para abrir qualquer agente (codex, agy, claude, etc.) com ai-memory + ai-jail
 if 'jail-mem()' not in zshrc_content:
-    zshrc_content += '''
+    zshrc_content += r'''
 # Abre qualquer agente (codex, agy, claude, etc.) com ai-memory e ai-jail
 jail-mem() {
     if [[ $# -eq 0 ]]; then
-        print -u2 "Uso: jail-mem <agente> [args...] (ex.: jail-mem agy, jail-mem codex, jail-mem claude)"
+        print -u2 "Uso: jail-mem <agente> [--new <nome> | --workstream <nome> | --fresh | --force-unlock] [args-do-agente...]"
         return 1
     fi
 
-    local agent="$1"
-    shift
+    local agent=""
+    local jail_flag="--jail"
+    local -a wrapper_args=()
+    local -a native_args=()
+    local parse_wrapper=1
+
+    while [[ $# -gt 0 ]]; do
+        if [[ $parse_wrapper -eq 0 ]]; then
+            native_args+=("$1")
+            shift
+            continue
+        fi
+
+        case "$1" in
+            --)
+                parse_wrapper=0
+                shift
+                ;;
+            --new|--workstream|--workspace|--project|--data-dir|--config|--profile|--env|--env-file)
+                if [[ $# -lt 2 ]]; then
+                    print -u2 "jail-mem: opção '$1' requer um argumento"
+                    return 1
+                fi
+                wrapper_args+=("$1" "$2")
+                shift 2
+                ;;
+            --new=*|--workstream=*|--workspace=*|--project=*|--data-dir=*|--config=*|--profile=*|--env=*|--env-file=*)
+                wrapper_args+=("$1")
+                shift
+                ;;
+            --fresh|--force-unlock|--no-autowire|--true-yolo)
+                wrapper_args+=("$1")
+                shift
+                ;;
+            --yolo|--require-server)
+                shift
+                ;;
+            --jail|--jail=*)
+                jail_flag="$1"
+                shift
+                ;;
+            --no-jail)
+                jail_flag="--no-jail"
+                shift
+                ;;
+            *)
+                if [[ -z "$agent" && "$1" != -* ]]; then
+                    agent="$1"
+                else
+                    native_args+=("$1")
+                fi
+                shift
+                ;;
+        esac
+    done
+
+    if [[ -z "$agent" ]]; then
+        print -u2 "Uso: jail-mem <agente> [--new <nome> | --workstream <nome> | --fresh | --force-unlock] [args-do-agente...]"
+        return 1
+    fi
 
     local agent_bin
     agent_bin="$(whence -p "$agent" 2>/dev/null || command -v "$agent")" || {
@@ -438,9 +497,9 @@ jail-mem() {
     local token="${AI_MEMORY_AUTH_TOKEN:-}"
     if [[ -z "$token" ]]; then
         local candidate
-        for candidate in \\
-            "$HOME/.config/ai-memory/${agent}-token" \\
-            "$HOME/.config/ai-memory/token" \\
+        for candidate in \
+            "$HOME/.config/ai-memory/${agent}-token" \
+            "$HOME/.config/ai-memory/token" \
             "$HOME/.config/ai-memory/codex-token"
         do
             if [[ -r "$candidate" ]]; then
@@ -451,10 +510,10 @@ jail-mem() {
     fi
 
     if [[ -n "$token" ]]; then
-        AI_MEMORY_AUTH_TOKEN="$token" \\
-            ai-memory run --require-server --jail --yolo --executable "$agent_bin" "$agent" "$@"
+        AI_MEMORY_AUTH_TOKEN="$token" \
+            ai-memory run --require-server "$jail_flag" --yolo "${wrapper_args[@]}" --executable "$agent_bin" "$agent" "${native_args[@]}"
     else
-        ai-memory run --require-server --jail --yolo --executable "$agent_bin" "$agent" "$@"
+        ai-memory run --require-server "$jail_flag" --yolo "${wrapper_args[@]}" --executable "$agent_bin" "$agent" "${native_args[@]}"
     fi
 }
 '''
@@ -482,76 +541,85 @@ PYEOF
     ok "Zsh configurado."
 }
 
-setup_tmux() {
-    info "=== Configurando Tmux e TPM ==="
+setup_herdr() {
+    info "=== Instalando e configurando Herdr ==="
 
-    [[ ! -f "$HOME/.tmux.conf" ]] || cp "$HOME/.tmux.conf" "$HOME/.tmux.conf.backup.$(date +%Y%m%d%H%M%S)"
-    curl -fsSLo "$HOME/.tmux.conf" "$TMUX_CONF_URL"
-
-    # Ajustes para Fedora/Distrobox e tmux 3.8+:
-    # - Garante que o tmux sempre abra em Zsh (mesmo dentro do container ou antes de relogar)
-    # - Corrige alinhamento do status-right no tmux 3.8 via status-format[0] explícito
-    python3 - "$HOME/.tmux.conf" <<'PYEOF'
-import sys
-from pathlib import Path
-
-conf_path = Path(sys.argv[1])
-text = conf_path.read_text(encoding="utf-8")
-
-extra = (
-    "\n# Silverblue / Distrobox: força Zsh, evita truncamento e corrige alinhamento no tmux 3.8\n"
-    "set -g default-shell /usr/bin/zsh\n"
-    "set -g status-right-length 100\n"
-    "set -g status-format[0] '#[align=left]#{T;=/#{status-left-length}:status-left}#{W:#[range=window|#{window_index}]#{T:window-status-format}#[norange],#[range=window|#{window_index}]#{T:window-status-current-format}#[norange]}#[align=right]#{T;=/#{status-right-length}:status-right}'\n"
-)
-
-tpm_line = "run '~/.tmux/plugins/tpm/tpm'"
-if "default-shell /usr/bin/zsh" not in text:
-    if tpm_line in text:
-        text = text.replace(tpm_line, extra + "\n" + tpm_line)
-    else:
-        text += extra
-
-conf_path.write_text(text, encoding="utf-8")
-PYEOF
-
-    # TPM (Tmux Plugin Manager)
-    if [[ ! -d "$HOME/.tmux/plugins/tpm" ]]; then
-        git clone https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
+    if ! command -v herdr >/dev/null 2>&1; then
+        curl -fsSL "$HERDR_INSTALL_URL" | sh
+    else
+        ok "Herdr já instalado."
     fi
 
-    # Instala os plugins listados no .tmux.conf sem precisar abrir o tmux manualmente
-    if [[ -x "$HOME/.tmux/plugins/tpm/bin/install_plugins" ]]; then
-        "$HOME/.tmux/plugins/tpm/bin/install_plugins" || warn "Instale os plugins depois dentro do tmux com Ctrl+A I."
-    fi
+    local herdr_dir="$HOME/.config/herdr"
+    local herdr_cfg="$herdr_dir/config.toml"
+    mkdir -p "$herdr_dir"
+    [[ ! -f "$herdr_cfg" ]] || cp "$herdr_cfg" "$herdr_cfg.backup.$(date +%Y%m%d%H%M%S)"
 
-    # Pré-cria (ou corrige) o venv do tmux-cpu-mem-monitor dentro do devbox usando python3-psutil do sistema
-    local monitor_dir="$HOME/.tmux/plugins/tmux-cpu-mem-monitor"
-    if [[ -d "$monitor_dir" ]]; then
-        if ! distrobox enter "$DISTROBOX_NAME" -- "$monitor_dir/venv/bin/python" -c "import psutil" >/dev/null 2>&1; then
-            rm -rf "$monitor_dir/venv"
-            distrobox enter "$DISTROBOX_NAME" -- python3 -m venv --system-site-packages "$monitor_dir/venv" || true
-        fi
-    fi
+    cat > "$herdr_cfg" <<'EOF'
+onboarding = false
 
-    # Encerra servidor tmux antigo caso exista, para carregar a nova config na próxima abertura
-    command -v tmux >/dev/null 2>&1 && tmux kill-server >/dev/null 2>&1 || true
+[theme]
+name = "vesper"
+auto_switch = false
 
-    # O .tmux.conf usa "pbcopy" (padrão macOS); cria shim compatível com Wayland/X11
-    if ! command -v pbcopy >/dev/null 2>&1; then
-        cat > "$HOME/.local/bin/pbcopy" <<'EOF'
-#!/usr/bin/env bash
-if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-copy >/dev/null 2>&1; then
-    exec wl-copy "$@"
-elif command -v xclip >/dev/null 2>&1; then
-    exec xclip -selection clipboard "$@"
-fi
-exec cat >/dev/null
+[terminal]
+default_shell = "/usr/bin/zsh"
+new_cwd = "follow"
+
+[keys]
+# Prefixo estilo tmux (C-a)
+prefix = "ctrl+a"
+# Desconectar mantendo sessão viva (estilo tmux: prefix + d)
+detach = "prefix+d"
+# Splits estilo tmux (| = lado a lado, - = cima/baixo)
+split_vertical = "prefix+|"
+split_horizontal = "prefix+minus"
+# Recarregar config (prefix + r); resize_mode movido para prefix+shift+r
+reload_config = "prefix+r"
+resize_mode = "prefix+shift+r"
+# Foco permanece em prefix+h/j/k/l; redimensionamento em prefix+shift+h/j/k/l
+resize_pane_left = "prefix+shift+h"
+resize_pane_down = "prefix+shift+j"
+resize_pane_up = "prefix+shift+k"
+resize_pane_right = "prefix+shift+l"
+# Zoom com prefix+m ou prefix+z
+zoom = ["prefix+m", "prefix+z"]
+# Navegar entre workspaces (estilo tmux: ( anterior, ) próximo)
+previous_workspace = "prefix+("
+next_workspace = "prefix+)"
+# Navegar entre agentes ({ anterior, } próximo)
+previous_agent = ["prefix+{", "prefix+shift+{"]
+next_agent = ["prefix+}", "prefix+shift+}"]
+
+[ui]
+status_indicators = "symbols"
+mouse_capture = true
+copy_on_select = true
+pane_outer_borders = false
+tab_bar_position = "top"
+tab_bar_right_separator = " | "
+tab_bar_right = [
+  { type = "zoom" },
+  { type = "command", command = "LC_ALL=C top -bn2 -d 0.2 | awk '/^%Cpu/ {val=100-$8} END {printf \"CPU: %.0f%%\", val}'", interval_seconds = 5 },
+  { type = "command", command = "free -m | awk '/Mem:/ {printf \"RAM: %.0f%%\", $3*100/$2}'", interval_seconds = 5 },
+  { type = "command", command = "df -P / | awk 'NR==2 {printf \"DISK: %s\", $(NF-1)}'", interval_seconds = 30 },
+]
+
+[ui.toast]
+delivery = "system"
+
+[experimental]
+pane_history = true
 EOF
-        chmod +x "$HOME/.local/bin/pbcopy"
+
+    if command -v herdr >/dev/null 2>&1; then
+        herdr config check
+        herdr server reload-config >/dev/null 2>&1 || true
+        herdr integration install antigravity-cli >/dev/null 2>&1 || true
+        herdr integration install codex >/dev/null 2>&1 || true
     fi
 
-    ok "Tmux configurado."
+    ok "Herdr configurado em $herdr_cfg."
 }
 
 install_ai_tools() {
@@ -892,8 +960,8 @@ setup_distrobox
 install_flatpaks
 install_nerd_fonts
 setup_zsh
-setup_tmux
 install_ai_tools
+setup_herdr
 setup_ulauncher
 cleanup_system
 
@@ -910,7 +978,9 @@ Próximos passos manuais recomendados:
        Configurações > Teclado > Atalhos Personalizados
      - Flameshot : comando "flameshot gui" (ex: PrintScreen)
   5. Para ocultar o Ulauncher sem encerrar, use Esc (e Ctrl+Alt+Space para abrir/alternar).
-  6. No terminal, selecione a fonte "MesloLGS NF" para exibir os ícones do P10k e Tmux.
+  6. No terminal, selecione a fonte "MesloLGS NF" para exibir os ícones do P10k e Herdr.
   7. Conecte sua máquina ao Tailscale rodando:
        sudo tailscale up
+  8. Inicie o workspace do terminal com:
+       herdr
 EOM

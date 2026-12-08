@@ -1,0 +1,21 @@
+front,back
+Linux: Comando para ver o estado atual o PID e as últimas linhas de log do serviço coletor-metricas,systemctl status coletor-metricas
+Linux: Comando para ver apenas se o serviço coletor-metricas está ativo no momento (útil em scripts),systemctl is-active coletor-metricas
+Linux: Comando para ver se o serviço coletor-metricas está configurado para iniciar no boot,systemctl is-enabled coletor-metricas
+Linux: Comando para iniciar um serviço imediatamente na sessão atual via systemd,sudo systemctl start coletor-metricas
+Linux: Comando para parar um serviço imediatamente via systemd,sudo systemctl stop coletor-metricas
+Linux: Comando para reiniciar um serviço (derrubando e subindo um novo PID) via systemd,sudo systemctl restart coletor-metricas
+Linux: Comando para recarregar a configuração de um serviço sem derrubar o processo (quando suportado),sudo systemctl reload coletor-metricas
+Linux: Comando para configurar um serviço para iniciar automaticamente no próximo boot sem iniciá-lo agora,sudo systemctl enable coletor-metricas
+Linux: Comando para habilitar um serviço no próximo boot e iniciá-lo imediatamente ao mesmo tempo,sudo systemctl enable --now coletor-metricas
+Linux: Comando para desabilitar a inicialização automática de um serviço no boot,sudo systemctl disable coletor-metricas
+Linux: Comando obrigatório após criar ou editar um arquivo .service em /etc/systemd/system/ para o systemd reler do disco,sudo systemctl daemon-reload
+Linux: Diferença prática entre systemctl enable e systemctl start,enable agenda o início no próximo boot; start inicia o serviço imediatamente na sessão atual
+Linux: Comando para consultar todo o histórico de logs do serviço coletor-metricas no journald,journalctl -u coletor-metricas
+Linux: Comando para consultar os logs do serviço coletor-metricas nos últimos 30 minutos,journalctl -u coletor-metricas --since "30 minutes ago"
+Linux: Comando para acompanhar ao vivo os novos logs do serviço api-pedidos no journald,sudo journalctl -u api-pedidos -f
+Linux: Comando para ver os logs do serviço coletor-metricas apenas do boot atual sem abrir o paginador,journalctl -u coletor-metricas -b --no-pager
+Linux: Comando para filtrar apenas mensagens de erro ou mais críticas do serviço coletor-metricas no journald,journalctl -u coletor-metricas -p err
+Linux: Comando para consultar logs de uma unit de usuário (--user) gravada no system.journal quando journalctl --user retorna No journal files were found,journalctl --user-unit=coletor-lab
+Linux: Grupos do Linux que dão permissão de leitura ao system.journal sem precisar de sudo no Ubuntu/Mint,adm ou systemd-journal
+Linux: Caminho padrão onde ficam os arquivos .service personalizados de sistema gerenciados pelo systemd,/etc/systemd/system/
